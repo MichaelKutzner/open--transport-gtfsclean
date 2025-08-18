@@ -22,6 +22,10 @@ func (f CompleteTripsGeoFilter) Run(feed *gtfsparser.Feed) {
 	filterstops := make(map[*gtfs.Stop]bool, 0)
 	usedstops := make(map[*gtfs.Stop]bool, 0)
 
+	usedRoutes := make(map[*gtfs.Route]bool, 0)
+	usedServices := make(map[*gtfs.Service]bool, 0)
+	usedShapes := make(map[*gtfs.Shape]bool, 0)
+
 	for _, s := range feed.Stops {
 		for _, poly := range f.Polygons {
 			if poly.PolyContains(float64(s.Lon), float64(s.Lat)) {
@@ -53,6 +57,18 @@ func (f CompleteTripsGeoFilter) Run(feed *gtfsparser.Feed) {
 					usedstops[st.Stop().Parent_station] = true
 				}
 			}
+
+			if t.Route.Id != "" {
+				usedRoutes[t.Route] = true
+			}
+
+			if t.Service.Id() != "" {
+				usedServices[t.Service] = true
+			}
+
+			if t.Shape.Id != "" {
+				usedShapes[t.Shape] = true
+			}
 		}
 	}
 
@@ -80,6 +96,38 @@ func (f CompleteTripsGeoFilter) Run(feed *gtfsparser.Feed) {
 		}
 
 		feed.DeleteStop(s.Id)
+	}
+
+	usedAgencies := make(map[*gtfs.Agency]bool, 0)
+
+	// delete not used routes
+	for _, r := range feed.Routes {
+		if usedRoutes[r] {
+			usedAgencies[r.Agency] = true
+		} else {
+			feed.DeleteRoute(r.Id)
+		}
+	}
+
+	// delete not used agencies
+	for _, a := range feed.Agencies {
+		if !usedAgencies[a] {
+			feed.DeleteAgency(a.Id)
+		}
+	}
+
+	// delete not used services
+	for _, s := range feed.Services {
+		if !usedServices[s] {
+			feed.DeleteService(s.Id())
+		}
+	}
+
+	// delete not used shapes
+	for _, s := range feed.Shapes {
+		if !usedShapes[s] {
+			feed.DeleteShape(s.Id)
+		}
 	}
 
 	// delete transfers
